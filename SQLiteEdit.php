@@ -2813,7 +2813,7 @@ echo '
         var str = url.toString();
 
 
-        //console.log(str);
+console.log(str);
         location.href = str;
     };
 
