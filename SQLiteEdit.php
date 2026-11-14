@@ -156,6 +156,8 @@
                 'editable_view_only'                => false,
                 'editable_event'                    => 'dblclick',
                 'editable_callback'                 => null,
+                'editable_moveable'                 => true,
+                'editable_moveable_persistent'      => true,
                 'columns_names'                     => [],
                 'columns_widths'                    => [],
                 'columns_tooltips'                  => null,
@@ -1504,6 +1506,24 @@ echo '
         
             dialog.ondblclick = function (e)
             {
+                var editable_moveable = editor_objects["' . $this->id . '"].editor_addedittextinput.properties["editable_moveable"];
+
+                // Moving has been disabled
+                if (!editable_moveable) {
+                    return;
+                }
+
+                //
+                // Store the originals on the dialog
+                //
+                if (!dialog.original_left) {
+                    dialog.original_left = dialog.style.left;
+                }
+                if (!dialog.original_top) {
+                    dialog.original_top = dialog.style.top;
+                }
+            
+            
                 if (state.moving === true) {
                     state.moving = false;
                 } else {
@@ -1538,6 +1558,22 @@ echo '
         
                     dialog.style.left = state.originalX + diffX + "px";
                     dialog.style.top  = state.originalY + diffY + "px";
+                    
+                    //
+                    // If editable_moveable_persistent is enabled
+                    //
+                    var persistent =    editor_objects["' . $this->id . '"].editor_addedittextinput.properties.editable_moveable
+                                     && editor_objects["' . $this->id . '"].editor_addedittextinput.properties.editable_moveable_persistent;
+
+                    if (persistent) {
+                        var left = parseInt(dialog.style.left);
+                        var top  = parseInt(dialog.style.top);
+                    
+                        window.localStorage["editor_moveable_edit_window"] = [left, top];
+                    } else {
+                        window.localStorage["editor_moveable_edit_window"] = null;
+                    }
+
                 }
                 
             };
@@ -1555,8 +1591,10 @@ echo '
             if (!editor_objects["' . $this->id . '"].editor_modal.originalCSS) {
                 editor_objects["' . $this->id . '"].editor_modal.originalCSS = {};
             };
+            
             editor_objects["' . $this->id . '"].editor_modal.originalCSS.paddingRight = document.body.style.paddingRight;
             editor_objects["' . $this->id . '"].editor_modal.originalCSS.overflow     = document.body.style.overflow;
+            
             document.body.style.overflow          = "hidden";
             document.body.style.paddingRight      = scrollbarWidth + "px";
         }, 50);
@@ -1717,9 +1755,38 @@ echo '
         return typeof obj === "undefined";
     };
 
+
+
+
+
+
+
+
+    //
+    // Determines if the given object is an array or not.
+    //
+    // @param  mixed   value The variable to test.
+    // @return boolean       Whether the given value is an array
+    //                       or not.
+    //
+    editor_objects["' . $this->id . '"].editor_isarray = function (value)
+    {
+        if (value && value.constructor) {
+            var pos = value.constructor.toString().indexOf("Array");
+        } else {
+            return false;
+        }
+
+        return value != null &&
+               typeof pos === "number" &&
+               pos > 0 &&
+               pos < 20;
+    };
+
     //
     // Add the shorter aliases for these functions
     //
+    if (!window.editor_isarray    ) editor_isarray     = editor_objects["' . $this->id . '"].editor_isarray;
     if (!window.editor_isnullish  ) editor_isnullish   = editor_objects["' . $this->id . '"].editor_isnullish;
     if (!window.editor_isnull     ) editor_isnull      = editor_objects["' . $this->id . '"].editor_isnull;
     if (!window.editor_isundefined) editor_isundefined = editor_objects["' . $this->id . '"].editor_isundefined;
@@ -2100,10 +2167,25 @@ echo '
             editable_types_radio_options:    ' . JSON_encode($this->options['editable_types_radio_options']) . ',
             editable_view_only:              ' . JSON_encode($this->options['editable_view_only']) . ',
             editable_types:                  ' . JSON_encode($this->options['editable_types']) . ',
+            editable_moveable:               ' . JSON_encode($this->options['editable_moveable']) . ',
+            editable_moveable_persistent:    ' . JSON_encode($this->options['editable_moveable_persistent']) . ',
             columns_names:                   ' . JSON_encode($this->options['columns_names']) . ',
             columns_escape:                  ' . JSON_encode($this->options['columns_escape']) . ',
             database_selected_columns:       ' . JSON_encode($this->database_selected_columns) . '
         };
+        
+        //
+        // Add the properties to this function object
+        //
+        editor_objects["' . $this->id . '"].editor_addedittextinput.properties = properties;
+        
+        //
+        // Get the position of the window from localStorage if its
+        // enabled.
+        //
+        if (properties.editable_moveable && properties.editable_moveable_persistent) {
+            var coords = window.localStorage["editor_moveable_edit_window"];
+        }
 
 
 
@@ -2161,8 +2243,22 @@ echo '
     
         // Create the string that becomes the HTML thats shown in
         // the Modal Dialog EDIT POPUP WINDOW
+        if (properties.editable_moveable_persistent) {
+            var reset_link = `<span style="color: blue; cursor: pointer" onclick="if (confirm(\'Reset the position?\')) {              editor_objects[\'' . $this->id . '\'].editor_modal.dialog.style.left = \'calc(50% - \'+(editor_objects[\'' . $this->id . '\'].editor_modal.dialog.offsetWidth / 2)+\'px)\';                  editor_objects[\'' . $this->id . '\'].editor_modal.dialog.style.top = \'calc(50% - \'+(editor_objects[\'' . $this->id . '\'].editor_modal.dialog.offsetHeight / 2)+\'px)\';                    window.localStorage[\'editor_moveable_edit_window\'] = null}">Reset</span>`;
+        } else {
+            reset_link = ``;
+        }
+        
+        var move_icon = `<div class="move-notification"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20viewBox%3D%220%200%20512%20512%22%3E%3Cpath%20d%3D%22m455.2%20318.4%2056.8-56.8v-11.2l-56.8-56.8-11.2%2011.2%2051.2%2051.2-51.2%2051.2zM56.8%20193.6%200%20250.4v11.2l56.8%2056.8L68%20307.2%2016.8%20256%2068%20204.8z%22%2F%3E%3Cpath%20d%3D%22M5.6%20264.4H216v-16.8H5.6M296%20264.4h210.4v-16.8H296M318.4%2056.8%20261.6%200h-11.2l-56.8%2056.8L204.8%2068%20256%2016.8%20307.2%2068zM193.6%20455.2l56.8%2056.8h11.2l56.8-56.8-11.2-11.2-51.2%2051.2-51.2-51.2z%22%2F%3E%3Cpath%20d%3D%22M264.4%20506.4V296h-16.8v210.4M264.4%20216V5.6h-16.8V216%22%2F%3E%3C%2Fsvg%3E" width="12" height="12" style="position: relative; top: 3px;" /> Double click to move ${reset_link}</div>`;
+        
+        // Get rid of the move icon if editable_moveable is
+        // disabled.
+        if (!properties.editable_moveable) {
+            move_icon = "";
+        }
+
         var html = `
-<div class="move-notification"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20viewBox%3D%220%200%20512%20512%22%3E%3Cpath%20d%3D%22m455.2%20318.4%2056.8-56.8v-11.2l-56.8-56.8-11.2%2011.2%2051.2%2051.2-51.2%2051.2zM56.8%20193.6%200%20250.4v11.2l56.8%2056.8L68%20307.2%2016.8%20256%2068%20204.8z%22%2F%3E%3Cpath%20d%3D%22M5.6%20264.4H216v-16.8H5.6M296%20264.4h210.4v-16.8H296M318.4%2056.8%20261.6%200h-11.2l-56.8%2056.8L204.8%2068%20256%2016.8%20307.2%2068zM193.6%20455.2l56.8%2056.8h11.2l56.8-56.8-11.2-11.2-51.2%2051.2-51.2-51.2z%22%2F%3E%3Cpath%20d%3D%22M264.4%20506.4V296h-16.8v210.4M264.4%20216V5.6h-16.8V216%22%2F%3E%3C%2Fsvg%3E" width="12" height="12" style="position: relative; top: 3px;" /> Double click to move</div>
+${move_icon}
 <form action="' . (!empty($this->options['editable_save_url']) ? $this->options['editable_save_url'] : $_SERVER['REQUEST_URI'] . '#' . $this->id) . '"  method="post" ' . ($this->editable_types_file ? 'enctype="multipart/form-data"' : '') . '>
 <input type="hidden" name="editor_id" value="${td.getAttribute(\'data-id\')}" />
 ' . (!empty($this->options['editable_save_url']) ? '<input type="hidden" name="editor_database" value="' . $this->database_file . '" />' : '') . '
@@ -2492,6 +2588,18 @@ echo '
                 popup.style.top    = "5%";
                 popup.style.bottom = "5%";
             }
+            
+// Also use this timeout to set the position of the
+// edit window if it has been moved by the user and
+// persistence is enabled.
+if (   editor_objects["' . $this->id . '"].editor_addedittextinput.properties.editable_moveable
+    && editor_objects["' . $this->id . '"].editor_addedittextinput.properties.editable_moveable_persistent) {
+    
+    var coords = window.localStorage["editor_moveable_edit_window"].split(/,/);
+
+    popup.style.left  = parseInt(coords[0]) + "px";
+    popup.style.top = parseInt(coords[1]) + "px";
+}
         }, 100);
 
 
@@ -2813,7 +2921,7 @@ echo '
         var str = url.toString();
 
 
-console.log(str);
+        //console.log(str);
         location.href = str;
     };
 
@@ -3404,7 +3512,7 @@ Are you sure that you want to add a new row?<br />
 
         div#editor-edit-row-popup-container div.file-upload-drag-target {margin-top: 10px; color: gray; text-align: center; background-color: #eee; border-radius: 5px; border: 3px dashed #ccc; padding: 20px;}
         div#editor-edit-row-popup-container div.file-upload-drag-target.editor_dragover {border-color: red; background-color: #fee; color: red;}
-        div#editor-edit-row-popup-dialog div.move-notification {margin: 3px; font-size: 8pt; font-family: Monospace; user-select: none; position: absolute; bottom: 0; right: 0;}
+        div#editor-edit-row-popup-dialog div.move-notification {margin: 3px; font-size: 8pt; font-family: Monospace; user-select: none; position: absolute; bottom: 0; right: 0;cursor: pointer;}
 
         button#editor-addrowmodal-cancel {cursor: pointer; opacity: 0.5; padding: 3px; font-size: 120%;}
         button#editor-addrowmodal-ok {cursor: pointer; color: green; font-weight: bold; padding: 3px; font-size: 120%}
