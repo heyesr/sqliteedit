@@ -146,6 +146,7 @@
                 'sql_insert'                        => null, // This gets built based on the table structure
                 'sql_delete'                        => "DELETE FROM {table} WHERE {primary_key} IN({ids}) LIMIT {count}",
                 'sql_update'                        => "UPDATE {table} SET {column} = {value} WHERE {primary_key} = {id}",
+                'sql_copy'                          => "SELECT * FROM {table} WHERE {primary_key} IN({ids})",
                 'editable'                          => [],
                 'editable_save_url'                 => null,
                 'editable_types'                    => [],
@@ -599,7 +600,11 @@
             // Build the SQL for the delete from what has been
             // given in the configuration.
             //
-            if ($this->options['sql_delete'] AND !empty($this->options['sql_delete']) AND !empty($_GET[$this->qs('action')]) AND $_GET[$this->qs('action')] === 'delete' AND $_GET[$this->qs('id', false)] === $this->id) {
+            if (    $this->options['sql_delete']
+                AND !empty($this->options['sql_delete'])
+                AND !empty($_GET[$this->qs('action')])
+                AND $_GET[$this->qs('action')] === 'delete'
+                AND $_GET[$this->qs('id', false)] === $this->id) {
 
                 if (!empty($_GET[$this->qs('delete')])) {
  
@@ -662,8 +667,117 @@
                 editor_redirect($url->get());
                 exit;
             }
-            
-            
+
+
+
+
+
+
+
+
+            //
+            // Build the SQL for the delete from what has been
+            // given in the configuration.
+            //
+            // NOTE:
+            //
+            // EVEN THOUGH THIS
+            // IS A COPY THE DELETE FORM IS REUSED AND THAT'S WHY
+            // THERE ARE REFERENCES TO THE DELETE FORM ELEMENTS.
+            //
+
+            if (    $this->options['sql_copy']
+                AND !empty($this->options['sql_copy'])
+                AND !empty($_GET[$this->qs('action')])
+                AND $_GET[$this->qs('action')] === 'copy'
+                AND $_GET[$this->qs('id', false)] === $this->id) {
+
+                if (!empty($_GET[$this->qs('delete')])) {
+ 
+                    $ids = $_GET[$this->qs('delete')];
+
+                    $ret = $this->fireEvent('beforecopy', ['ids' => $ids]);
+
+                    if ($ret !== false AND !empty ($ids)) {
+                        if (is_callable($this->options['sql_copy'])) {
+                            
+                            $this->options['sql_copy']($this, $ids);
+                            $this->fireEvent('copy', ['ids' => $ids]);
+        
+                        } else if (is_string($this->options['sql_copy'])) {
+                            
+                            // If any of the submitted IDs are not numeric
+                            // then quote them.
+                            foreach ($ids as &$v) {
+                                if (!is_numeric($v)) {
+                                    $v = $this->db->quote($v);
+                                }
+                            }
+
+                            $sql = str_ireplace('{table}', $this->options['table'], $this->options['sql_copy']);
+                            $sql = str_ireplace('{ids}', implode(',', $ids), $sql);
+                            $sql = str_ireplace('{primary_key}',$this->options['primary_key'], $sql);
+
+                            $sqliteErrorMessage = false;
+    
+                            try {
+                                $sql1 = "CREATE TEMPORARY TABLE sqliteeditcopytmp AS {$sql}";
+                                //$sql2 = str_ireplace('{table}', $this->options['table'], "UPDATE sqliteeditcopytmp SET {primary_key} = NULL");
+                                $sql2 = str_ireplace('{primary_key}', $this->options['primary_key'], "UPDATE sqliteeditcopytmp SET {primary_key} = NULL");
+                                $sql3 = str_ireplace('{table}', $this->options['table'], "INSERT INTO {table} SELECT * FROM sqliteeditcopytmp");
+                                
+                                // This is not really necessary as
+                                // SQLite drops temporary tables
+                                // when the connection is closed.
+                                $sql4 = "DROP TABLE sqliteeditcopytmp";
+
+                                $this->db->query($sql1);
+                                $this->db->query($sql2);
+                                $this->db->query($sql3);
+                                $this->db->query($sql4);
+
+                            }catch (Exception $e) {
+                                $sqliteErrorMessage = $e->getMessage();
+                            }
+    
+    
+                            
+                            if (!$sqliteErrorMessage) {
+                                $affected = $this->db->changes();
+                                editor_messages::success($this->id, $affected > 1 ? $affected . ' rows were copied' : 'That row was copied');
+    
+                                $this->fireEvent('copy', ['ids' => $ids]);
+    
+                            } else {
+                                editor_messages::error($this->id, 'The copy failed (SQLite said: ' . $sqliteErrorMessage . ').');
+                            }
+                        }
+                    } else if ($ret !== false AND empty($ids)) {
+                        editor_messages::error($this->id, 'No rows were selected!');
+                    }
+                }
+
+                // Build the URL to redirect back to
+                $url = new editor_url();
+                
+                $url->removequerystringparameter($this->qs('action'));
+                $url->removequerystringparameter($this->qs('delete'));
+                $url->setanchor($this->id);
+
+                editor_redirect($url->get());
+                exit;
+            }
+
+
+
+
+
+
+
+
+
+
+
             //
             // Determines the order by part of the query from the
             // options and the query-string.
@@ -679,6 +793,25 @@
             //
             //
             $this->printTable();
+        }
+
+
+
+
+
+
+
+
+        // This function returns true/false as to whether
+        // checkboxes should be present or not.
+        //
+        // @return boolean Whether checkboxes should be there or
+        //                 not.
+        function checkBoxesEnabled ()
+        {
+            return    ($this->options['checkboxes']
+                   OR !empty($this->options['sql_delete'])
+                   OR !empty($this->options['sql_copy']));
         }
 
 
@@ -3033,7 +3166,7 @@ if (   editor_objects["' . $this->id . '"].editor_addedittextinput.properties.ed
 
 <input type="hidden" name="' . $this->qs('id', false) . '" value="' . $this->id . '" />
 <input type="hidden" name="' . $this->qs('paging') . '" value="' . (!empty($_GET[$this->qs('paging')]) ? $_GET[$this->qs('paging')] : 1) . '" />
-<input type="hidden" name="' . $this->qs('action') . '" value="delete" />
+<input type="hidden" name="' . $this->qs('action') . '" value="delete" id="' . $this->qs('action') . '" />
 <input type="hidden" name="' . $this->qs('search') . '" value="' . @htmlspecialchars($_GET[$this->qs('search')]) . '" />
 
 
@@ -3043,8 +3176,8 @@ if (   editor_objects["' . $this->id . '"].editor_addedittextinput.properties.ed
         ' . (!empty($this->options['search'] AND !empty($this->getSearchColumns()) AND strpos($this->options['sql_select'], '{where}') > 0) ? '
             <tr class="editor-search-row">
                 
-                
-                ' . (($this->options['checkboxes'] OR !empty($this->options['sql_delete'])) ? '<td>&nbsp;</td>' : '') . '
+                ' . ($this->checkBoxesEnabled() ? '<td>&nbsp;</td>' : '') . '
+                <!-- ' . (($this->options['checkboxes'] OR !empty($this->options['sql_delete']) OR !empty($this->options['sql_copy'])) ? '<td>&nbsp;</td>' : '') . '-->
                 
                 
                 <td colspan="999">
@@ -3079,7 +3212,7 @@ if (   editor_objects["' . $this->id . '"].editor_addedittextinput.properties.ed
 
 
         <tr class="page-numbers-row">
-            ' . ((!empty($this->options['sql_delete']) || !empty($this->options['checkboxes']) ) ? '<td></td>' : '') . '
+            ' . ($this->checkBoxesEnabled() ? '<td></td>' : '') . '
             <td colspan="' . intval($this->options['paging_info_colspan']) . '" >
                 Displaying ' . $this->options['paging_start'] . ' - ' . ($this->options['paging_start'] + (min($numRows, $this->options['paging_perpage'])) - 1) . ' of ' . $unpaged_numrows . ' results
                 <div class="editor-page-numbers" style="float: right">
@@ -3090,7 +3223,7 @@ if (   editor_objects["' . $this->id . '"].editor_addedittextinput.properties.ed
 
         <tr>
 ';
-                    if (!empty($this->options['sql_delete']) || !empty($this->options['checkboxes'])) {
+                    if ($this->checkBoxesEnabled()) {
                         $html .= '<td align="center">' . (empty($this->options['checkboxes_radio']) ? '<div style="transform: scale(1.3); cursor: pointer" width="30" onclick="editor_selectall(this)">&#9660;</div>' : '') . '</td>';
                     }
                     
@@ -3144,7 +3277,7 @@ if (   editor_objects["' . $this->id . '"].editor_addedittextinput.properties.ed
                 
                 // Add the checkbox at the start of the row if
                 // necessary
-                if (!empty($this->options['sql_delete']) OR !empty($this->options['checkboxes'])) {
+                if ($this->checkBoxesEnabled()) {
                     $html .= '<td class="checkbox-table-cell" data-row-index="' . $row[$this->options['primary_key']] . '" width="30" style="text-align: center">
                               <input type="' . ($this->options['checkboxes_radio'] ? 'radio' : 'checkbox') . '" onclick="event.stopPropagation(); editor_togglebetweenrows(this.parentNode.parentNode)" name="' . $this->qs('delete') . '[]" value="' . $row[$this->options['primary_key']] . '" />
                               </td>';
@@ -3239,8 +3372,8 @@ if (   editor_objects["' . $this->id . '"].editor_addedittextinput.properties.ed
             // Print the main table that has just been generated
             echo $html . '</tbody>';
 
-            if ($this->options['sql_insert'] OR $this->options['sql_delete'] OR !empty($this->options['actions'])) {
-                echo   '<tfoot><tr>' . ( (!empty($this->options['sql_delete']) || !empty($this->options['checkboxes'])) ? '<td> &nbsp;</td>' : '') . '<td colspan="999">'
+            if ($this->options['sql_insert'] OR $this->options['sql_delete']OR $this->options['sql_copy'] OR !empty($this->options['actions'])) {
+                echo   '<tfoot><tr>' . ($this->checkBoxesEnabled() ? '<td> &nbsp;</td>' : '') . '<td colspan="999">'
                         . '
 <script>
     function editor_confirmdeleterows (id)
@@ -3293,9 +3426,76 @@ ${message}
         
         return false;
     }
+
+
+
+
+
+
+
+
+    function editor_confirmcopyrows (id)
+    {
+        // Store the id on the function
+        // instead of making a global
+        // variable.
+        editor_confirmcopyrows.id = id;
+        
+        //
+        // Dont do anything if no rows are checked
+        //
+        var selected = editor_getchecked(id);
+
+        if (selected.length < 1) {
+            editor_modal.show(`
+No rows were selected!<br />
+
+
+<p style="float: right; margin-bottom: 0">
+    <button type="button" style="font-size: 120%; cursor: pointer" onclick="editor_modal.hide()">OK</button>
+</p>
+            `);
+            
+            return false;
+        }
+        
+        var checked = editor_getchecked(id);
+
+        // Tailor the message based on how many rows are checked
+        if (checked.length > 1) {
+            var message = `Are you sure that you want to <b>copy</b> the <b>${checked.length}</b> selected rows?<br />`;
+        } else {
+            var message = "Are you sure that you want to <b>copy</b> that row?<br />";
+        }
+
+
+        editor_modal.show(`
+${message}
+
+<p style="float: right; margin-bottom: 0">
+    <button type="button" id="editor-copyrowsmodal-ok" onclick="document.getElementById(\'editor-action-\' + editor_confirmcopyrows.id).value = \'copy\'; document.forms[\'editor_delete_form_\' + editor_confirmcopyrows.id].submit();">OK</button>
+    <button type="button" id="editor-copyrowsmodal-cancel" onclick="editor_modal.hide()">Cancel</button>
+</p>
+`, {hideOnBackground: false});
+
+
+
+
+
+
+
+
+
+
+        document.getElementById(`editor-copyrowsmodal-cancel`).style.minHeight = ``;
+        document.getElementById(`editor-copyrowsmodal-ok`).focus();
+        
+        return false;
+    }
 </script>
 '
-                        . ($this->options['sql_delete'] ? '<input class="editor-button-delete" ' . (!$numRows ? ' disabled="true" style="opacity: 0.35" ' : '') . 'type="submit" value="Delete" onclick="event.preventDefault();editor_confirmdeleterows(`' . $this->id . '`); return false;" >' : '') . '
+                        . ($this->options['sql_delete'] ? '<input class="editor-button-delete" ' . (!$numRows ? ' disabled="true" style="opacity: 0.35" ' : '') . 'type="submit" value="Delete" onclick="event.preventDefault();editor_confirmdeleterows(`' . $this->id . '`); return false;" >' : '')
+                        . ($this->options['sql_copy'] ? '&nbsp;<input class="editor-button-copy" ' . (!$numRows ? ' disabled="true" style="opacity: 0.35" ' : '') . 'type="submit" value="Copy" onclick="event.preventDefault();editor_confirmcopyrows(`' . $this->id . '`); return false;" >' : '') . '
                         </form> <!-- Close the delete form -->
                         <script>
                             function editor_confirmaddnewrow (id)
@@ -3489,7 +3689,7 @@ Are you sure that you want to add a new row?<br />
         /* Make the rows change color when hovered over */
         div.editor-container-' . $this->id . ' div.editor table tbody tr:hover {background-color: #eee;}
 ';
-        if (empty($this->options['sql_delete']) AND empty($this->options['checkboxes']) ) {
+        if ($this->checkBoxesEnabled() ) {
             // Nada
         } else {
             $css .= "\r\n div.editor-container-{$this->id} div.editor table tbody tr:hover td:nth-child(1) {background-color: white !important}\r\n";
@@ -3518,6 +3718,8 @@ Are you sure that you want to add a new row?<br />
         button#editor-addrowmodal-ok {cursor: pointer; color: green; font-weight: bold; padding: 3px; font-size: 120%}
         button#editor-deleterowsmodal-cancel {cursor: pointer; opacity: 0.5; font-size: 120%;}
         button#editor-deleterowsmodal-ok {cursor: pointer;color: red; font-weight: bold; font-size: 120%;}
+        button#editor-copyrowsmodal-cancel {cursor: pointer; opacity: 0.5; font-size: 120%;}
+        button#editor-copyrowsmodal-ok {cursor: pointer;color: green; font-weight: bold; font-size: 120%;}
 ';
 
             // Add user specified style
