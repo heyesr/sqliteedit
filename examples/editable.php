@@ -46,7 +46,7 @@
     {
         // This is a debug function in that's part of the source
         // file and prints the contents of the object.
-        p($data);
+        //p($data);
         
         //$original = $obj->db->row(sprintf(
         //    "SELECT * FROM %s WHERE %s = %d LIMIT 1",

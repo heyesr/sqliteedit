@@ -29,7 +29,7 @@
         'columns_widths' => [
             'id' => 50,
             '*' => 200
-        ],
+        ]
     ]);
     
     $editor1->draw();

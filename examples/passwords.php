@@ -86,6 +86,7 @@
         'table'         => 'passwords',
         'sql_insert'    => false,
         'sql_delete'    => false,
+        'sql_copy'      => false,
         'sql_select'    => "SELECT id,
                                    forename,
                                    surname,

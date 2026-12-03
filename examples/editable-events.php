@@ -61,6 +61,14 @@
             {
                 //p($obj->db->lastInsertID());
             },
+            'beforecopy'  => function ($obj)
+            {
+                p($obj);
+            },
+            'copy'        => function ($obj)
+            {
+                //p($obj->db->lastInsertID());
+            },
             'beforeupdate' => function ($obj, $extra)
             {
                 //p($extra);

@@ -61,6 +61,7 @@
         ],
         'sql_insert' => false,
         'sql_delete' => false,
+        'sql_copy' => false,
         'checkboxes' => true,
         'styles' => [
             'div.editor {line-height: initial;}',
