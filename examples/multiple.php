@@ -12,9 +12,11 @@
     // Include the SQLiteEdit.php file at the top of the
     // page  before any output is sent to the browser.
 
+    echo '<a name="first-editor"></a>';
     echo '<h2>First editor</h2>';
 
     $editor1 = new SQLiteEdit([
+        'id'             => 'first-editor',
         'filename'       => './sqliteedit.db',
         'table'          => 'accounts',
         'editable'       => [
@@ -38,9 +40,11 @@
 
 
 
+    echo '<a name="second-editor"></a>';
     echo '<h2>Second editor</h2>';
     
     $editor2 = new SQLiteEdit([
+        'id'             => 'second-editor',
         'filename'     => './sqliteedit.db',
         'table'        => 'accounts',
         'editable'     => [
@@ -68,9 +72,11 @@
 
 
 
+    echo '<a name="third-editor"></a>';
     echo '<h2>Third editor</h2>';
     
     $editor3 = new SQLiteEdit([
+        'id'             => 'third-editor',
         'filename'       => './sqliteedit.db',
         'table'          => 'accounts',
         'editable'       => [
@@ -108,9 +114,11 @@
 
 
 
+    echo '<a name="fourth-editor"></a>';
     echo '<h2>Fourth editor</h2>';
     
     $editor4 = new SQLiteEdit([
+        'id'             => 'fourth-editor',
         'filename'       => './sqliteedit.db',
         'table'          => 'accounts',
         'editable'       => [

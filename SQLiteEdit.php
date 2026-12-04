@@ -207,6 +207,12 @@
             // The id is used as an anchor to this sqliteedit
             //
             $this->id = 'editor' . SQLiteEdit::$counter++;
+            
+            // Use the user-specified ID if it's been given. This will
+            //mean that it's used as the anchor
+            if (!empty($this->options['id'])) {
+                $this->id = $this->options['id'];
+            }
 
 
             // If the order_dir is equal to one then change to be empty
